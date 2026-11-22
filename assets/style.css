@@ -899,3 +899,5 @@ a.brand.link:hover .seal { transform: rotate(45deg) scale(1.05); }
 .brand h1.ui-ar[dir="rtl"] { line-height: 1.6; margin-block: -.28em -.22em; padding-inline: 2px; }
 .wrap.wrap-head { min-height: 0; padding-bottom: 0; }
 .player.latihan.embed { min-height: 0; padding-top: 8px; }
+/* 1.14.1: teks bergradien (background-clip:text) hanya terlukis di dalam kotak elemen; harakat Amiri yang tinggi (dhammah, tanwin) dan kasrah di bawah ikut terpotong. Kotak diperlebar ke atas-bawah tanpa menggeser tata letak. */
+.win-title { line-height: 1.5; padding: .45em .3em .4em; margin: -.45em auto -.4em; }
