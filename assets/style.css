@@ -913,3 +913,4 @@ a.brand.link:hover .seal { transform: rotate(45deg) scale(1.05); }
 .stop-opt .sub { font-size: 14px; line-height: 1.5; }
 .btn.stop-cancel { background: linear-gradient(180deg, #E86A4A, #C9502F); color: #fff; border-color: transparent; }
 .dd-item.on .dd-note { color: #9A3B17; }
+.leave-stage .btn { width: 100%; } /* v1.18.1 */

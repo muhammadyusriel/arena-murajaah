@@ -347,14 +347,38 @@
     box.append(btn, scrim, sheet); return box;
   }
   let cleanup = [];
-  function go(screen, arg) {
-    if (PIN_LOCKED.has(screen) && !pinOk()) return askPin(() => go(screen, arg));
-    cleanup.forEach((f) => { try { f(); } catch (e) { /* */ } }); cleanup = [];
+  // ---------- Tombol back peramban/HP (v1.18.1) ----------
+  // Tiap pindah layar dicatat di riwayat peramban (alamat tidak berubah), sehingga back (gestur HP, tombol peramban,
+  // tombol mouse, Alt+←) kembali ke layar sebelumnya, bukan keluar dari situs. Dari Beranda, back tetap keluar.
+  let navOn = false, depth = 0, curScreen = "home", backGuard = null, pendingHome = false;
+  const navState = () => ({ arena: 1, d: depth, s: curScreen });
+  function go(screen, arg, fromHistory) {
+    if (PIN_LOCKED.has(screen) && !pinOk()) return askPin(() => go(screen, arg, fromHistory));
+    cleanup.forEach((f) => { try { f(); } catch (e) { /* */ } }); cleanup = []; backGuard = null;
     document.querySelectorAll(".stage").forEach((s) => s.remove());
+    if (navOn && !fromHistory) {
+      if (screen === "home" || !SCREENS[screen]) { if (depth > 0) { pendingHome = true; history.go(-depth); } depth = 0; }
+      else { depth++; curScreen = screen; try { history.pushState(navState(), ""); } catch (e) { /* */ } }
+    }
+    curScreen = SCREENS[screen] ? screen : "home";
     const root = app(); root.innerHTML = ""; root.scrollTop = 0; window.scrollTo(0, 0);
     (SCREENS[screen] || SCREENS.home)(root, arg);
   }
+  function onPop(e) {
+    const st = e.state && e.state.arena ? e.state : { d: 0, s: "home" };
+    if (pendingHome) { if (st.d === 0) pendingHome = false; return; } // kembali ke Beranda lewat tombol di layar
+    const restore = () => { try { history.pushState(navState(), ""); } catch (err) { /* */ } };
+    if (st.d < depth) {
+      // 1) ada dialog/menu terbuka → back hanya menutupnya
+      const dlg = document.querySelector(".stage[role=dialog]") || document.querySelector(".mnav.open");
+      if (dlg) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); if (dlg.classList.contains("stage") && dlg.isConnected) dlg.remove(); return restore(); }
+      // 2) layar menahan back (mis. Kuis HP sedang berjalan → dialog Hentikan)
+      if (backGuard) { let held = false; try { held = backGuard(); } catch (err) { held = false; } if (held) return restore(); }
+    }
+    depth = st.d; go(st.s, undefined, true);
+  }
   ArenaCore.go = go; ArenaCore.dropdown = dropdown; ArenaCore.onLeave = (f) => cleanup.push(f); ArenaCore.topbar = topbar;
+  ArenaCore.onBack = (f) => { backGuard = f; };
 
   // ---------- Angka menghitung naik (v1.8.7) ----------
   function countUp(target, ms) {
@@ -964,7 +988,8 @@
     const room = params.get("room") || (location.hash.startsWith("#join") ? location.hash.slice(5).replace(/^-/, "") : null);
     if (params.has("room") || location.hash.startsWith("#join")) { (window.ArenaLive && ArenaLive.player) ? ArenaLive.player(app(), room) : app().append(h("p", { class: "empty" }, "Modul kuis langsung tidak dimuat.")); return; }
     if (params.has("latihan")) { const w = Number(params.get("latihan")); if (WAHDAH_LIST().includes(w)) { S.wahdah = w; store.set("wahdah", w); } SCREENS.latihan(app(), true); return; }
-    go("home");
+    try { history.replaceState({ arena: 1, d: 0, s: "home" }, ""); navOn = true; window.addEventListener("popstate", onPop); } catch (e) { navOn = false; }
+    go("home", undefined, true);
   }
   SCREENS.liveHost = (root) => (window.ArenaLive ? ArenaLive.host(root) : root.append(h("p", { class: "empty" }, "Modul kuis langsung tidak dimuat.")));
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();

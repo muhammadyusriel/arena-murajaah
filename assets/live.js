@@ -61,6 +61,8 @@
   function host(root) {
     const wrap = h("div", { class: "wrap" }); root.append(wrap);
     const offs = []; C.onLeave(() => offs.forEach((f) => f()));
+    // v1.18.1: back (gestur HP / tombol peramban) saat ruang aktif tidak keluar, tetapi membuka dialog Hentikan
+    if (C.onBack) C.onBack(() => { if (wrap.querySelector(".stop-btn")) { stopDialog(); return true; } return false; });
     const cfgOK = !!(window.ARENA_FIREBASE && window.ARENA_FIREBASE.apiKey);
     const settings = store.get("live-settings", { count: 15, limit: 20, cats: ["makna", "muradif", "akmil", "fahm", "tarakib", "tasykil"] });
     let saved = store.get("live-session", null);
@@ -465,6 +467,27 @@
     }
 
     let closed = false; // v1.18.0: ruang dibatalkan/dihapus dosen
+    // v1.18.1: back di HP saat kuis berjalan → tanya dulu "Keluar dari kuis?" (agar gestur tak sengaja tidak melempar keluar)
+    let guardOn = false;
+    const inQuiz = () => !closed && !!me && !!state && state.phase !== "end";
+    function armGuard() { if (guardOn || !inQuiz()) return; try { history.pushState({ arenaP: 1 }, ""); guardOn = true; } catch (e) { /* */ } }
+    function leaveDialog() {
+      if (document.querySelector(".leave-stage")) return;
+      const close = () => { stage.remove(); document.removeEventListener("keydown", onKey); };
+      const stay = () => { close(); armGuard(); };
+      const onKey = (e) => { if (e.key === "Escape") stay(); };
+      const card = h("div", { class: "pin-card stop-card" }, h("h2", null, "Keluar dari kuis?"),
+        h("p", { class: "sub" }, "Kalau keluar, soal berikutnya tidak bisa kamu jawab."),
+        h("button", { class: "btn primary", type: "button", id: "leave-stay", onclick: stay }, "Tetap di kuis"),
+        h("button", { class: "btn ghost", type: "button", id: "leave-go", onclick: () => { close(); history.back(); setTimeout(() => toast("Tekan kembali sekali lagi untuk keluar"), 600); } }, "Keluar"));
+      const stage = h("div", { class: "stage pin-stage stop-stage leave-stage", role: "dialog", "aria-modal": "true", "aria-label": "Keluar dari kuis" }, card);
+      document.addEventListener("keydown", onKey); document.body.append(stage);
+      setTimeout(() => { const f = stage.querySelector("#leave-stay"); f && f.focus(); }, 50);
+    }
+    window.addEventListener("popstate", () => {
+      if (!guardOn) return; guardOn = false;
+      if (inQuiz()) leaveDialog(); else history.back(); // kuis sudah selesai/ditutup: lanjutkan keluar
+    });
     let state = null, me = null, myScore = null, answeredKey = null, tmr = null, TMp = null, tScores = null;
     const myTeam = () => (TMp && me && me.team != null && TMp.list[me.team] ? TMp.list[me.team] : null);
     function pickTeam() {
@@ -483,7 +506,7 @@
     }
     let lastRender = "", tok = 0, vibKey = null, shownScore = null, gotAt = {}, sending = null;
     async function render() {
-      if (closed || !state || !me) return; const my = ++tok;
+      if (closed || !state || !me) return; const my = ++tok; armGuard();
       const tm = myTeam(); const tr = tm && tScores && tScores[me.team] ? tScores[me.team] : null;
       // Saat soal berjalan, tampilan soal tidak dibangun ulang hanya karena skor/kelompok berubah (agar ketukan tidak hilang)
       const sig = state.phase === "question" ? ["question", state.i, state.key, answeredKey, sending, me.team, !!TMp].join("|") : [state.phase, state.i, answeredKey, myScore && myScore.score, myScore && myScore.rank, me.team, tr && tr.rank, tr && tr.avg, !!TMp].join("|");
