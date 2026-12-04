@@ -379,6 +379,7 @@
   }
   ArenaCore.go = go; ArenaCore.dropdown = dropdown; ArenaCore.onLeave = (f) => cleanup.push(f); ArenaCore.topbar = topbar;
   ArenaCore.onBack = (f) => { backGuard = f; };
+  ArenaCore.askPin = askPin; // v1.18.2: dipakai Kuis HP untuk mendaftarkan perangkat dosen
 
   // ---------- Angka menghitung naik (v1.8.7) ----------
   function countUp(target, ms) {

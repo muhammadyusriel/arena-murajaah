@@ -101,7 +101,8 @@
           sel("tm", "Mode main", [0, 2, 3, 4, 5, 6], "teams", (v) => (v ? v + " kelompok" : "Individu"), () => drawTeamBox()), teamBox,
           sel("cnt", "Jumlah soal", COUNTS, "count", (v) => () => cntLabel(v), () => updAvail()), availEl, sel("lim", "Waktu per soal", [15, 20, 30, 45, 60], "limit", (v) => (v === 60 ? "1 menit" : v + " detik")),
           h("button", { class: "btn primary", type: "button", disabled: !cfgOK, onclick: () => start("firebase") }, "Buat ruang kuis"),
-          saved && Date.now() - saved.at < 4 * 3600e3 ? h("button", { class: "btn", type: "button", onclick: () => resume() }, "Lanjutkan ruang " + saved.code) : null),
+          saved && Date.now() - saved.at < 4 * 3600e3 ? h("button", { class: "btn", type: "button", onclick: () => resume() }, "Lanjutkan ruang " + saved.code) : null,
+          cfgOK && window.ARENA_PIN ? h("p", { class: "sub" }, "Khusus dosen: di perangkat baru, PIN diminta sekali saat membuat ruang.") : null),
         h("div", { class: "panel", style: { display: "flex", flexDirection: "column", gap: "10px" } }, h("b", null, "Jenis soal yang diikutkan"), ...catBoxes,
           h("p", { class: "sub" }, "Soal diambil acak dan merata dari jenis yang dipilih. Skor: jawaban benar 500–1000 poin, makin cepat makin tinggi."))));
       drawTeamBox(); updAvail();
@@ -122,6 +123,12 @@
     async function start(mode) {
       try { net = await initNet(mode); } catch (e) { toast("Tidak bisa terhubung ke server: " + e.message); return; }
       if (!net) return toast("Server belum diatur");
+      // v1.18.2: membuat ruang hanya untuk perangkat dosen yang terdaftar (admins/{uid} = PIN, dijaga aturan server).
+      // PIN diminta sekali per perangkat; perangkat yang sudah terdaftar (mis. lewat Pantau) tidak ditanya lagi.
+      if (mode === "firebase" && window.ARENA_PIN && C.askPin) {
+        const admin = await net.get("admins/" + net.uid).catch(() => null);
+        if (!admin) return C.askPin(async (v) => { let ok = false; try { await net.set("admins/" + net.uid, v); ok = true; } catch (e) { /* */ } if (ok) start(mode); else toast("PIN tidak diterima server"); });
+      }
       QS = buildQuestions(); ST = []; if (!QS.length) return toast("Pilih minimal satu jenis soal"); if (QS.length < settings.count) toast("Soal yang tersedia di cakupan ini hanya " + QS.length + ", jadi kuis memakai " + QS.length + " soal.");
       for (let t = 0; t < 8; t++) { code = String(1000 + rnd(9000)); const ex = await net.get("rooms/" + code + "/host"); if (!ex) break; }
       TM = settings.teams ? { list: S.teams.slice(0, settings.teams).map((t, k) => ({ name: (t.name || "").trim() || C.TEAM_NAMES[k], color: t.color })), assign: settings.assign } : null;
