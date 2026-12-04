@@ -55,6 +55,7 @@
 
   const joinUrl = (code) => location.origin + location.pathname + "?room=" + code + (NET && NET.kind === "demo" ? "&demo=1" : "");
   const COLORS_NAME = ["teal", "oranye", "kuning", "ungu"];
+  const COUNTS = [10, 15, 20, 25, 30, 50]; // v1.18.0 (sebelumnya sampai 75)
 
   // ---------------- HOST (layar dosen / proyektor) ----------------
   function host(root) {
@@ -62,18 +63,26 @@
     const offs = []; C.onLeave(() => offs.forEach((f) => f()));
     const cfgOK = !!(window.ARENA_FIREBASE && window.ARENA_FIREBASE.apiKey);
     const settings = store.get("live-settings", { count: 15, limit: 20, cats: ["makna", "muradif", "akmil", "fahm", "tarakib", "tasykil"] });
-    const saved = store.get("live-session", null);
+    let saved = store.get("live-session", null);
     if (settings.teams == null) settings.teams = 0; if (!settings.assign) settings.assign = "auto";
+    if (!COUNTS.includes(settings.count)) { settings.count = COUNTS.filter((c) => c <= settings.count).pop() || 15; store.set("live-settings", settings); } // v1.18.0: pilihan 75 diganti 50
     if (!settings.v19) { settings.cats = settings.cats.concat(C.NEW_CATS_19.filter((c) => !settings.cats.includes(c))); settings.v19 = 1; store.set("live-settings", settings); }
     const ensureTeams = (n) => { while (S.teams.length < n) { const k = S.teams.length; S.teams.push({ name: C.TEAM_NAMES[k], color: C.TEAM_COLORS[k], score: 0 }); } C.saveTeams(); };
     let TM = null; // { list:[{name,color}], assign:"auto"|"self" } atau null (individu)
 
     function setup() {
-      wrap.innerHTML = ""; wrap.append(C.topbar("الْمُسَابَقَةُ الْمُبَاشِرَةُ", "Kuis langsung via HP"));
+      wrap.innerHTML = ""; wrap.append(C.topbar("الْمُسَابَقَةُ الْمُبَاشِرَةُ", "Kuis langsung via HP")); saved = store.get("live-session", null);
       if (!cfgOK) wrap.append(h("div", { class: "panel", style: { borderColor: "var(--coral)" } },
         h("b", null, "Server kuis belum diatur."), h("p", { class: "sub", style: { lineHeight: 1.6 } }, "Isi berkas config.js dengan konfigurasi Firebase (lihat Panduan Setup), lalu unggah ulang aplikasi. Sambil menunggu, Ustadz bisa mencoba mode demo: buka tautan peserta di tab lain pada peramban yang sama."),
         h("button", { class: "btn", type: "button", onclick: () => start("demo") }, "Coba mode demo")));
-      const catBoxes = CATS.map((c) => h("label", { class: "row", style: { gap: "8px" } }, h("input", { type: "checkbox", id: "cat-" + c.id, checked: settings.cats.includes(c.id), onchange: (e) => { settings.cats = settings.cats.filter((x) => x !== c.id); if (e.target.checked) settings.cats.push(c.id); store.set("live-settings", settings); } }), h("span", { class: "ar", style: { fontSize: "20px" } }, c.ar), h("span", { class: "sub" }, c.id_)));
+      // v1.18.0: jumlah soal yang tersedia untuk cakupan + tingkat + jenis yang dipilih, diperbarui setiap pengaturan berubah
+      const availEl = h("p", { class: "sub avail", id: "avail", role: "status" });
+      const updAvail = () => { const n = available(); const short = n < settings.count;
+        availEl.textContent = !settings.cats.length ? "Pilih minimal satu jenis soal." : n + " soal tersedia untuk pengaturan ini" + (short ? ", jadi kuis akan memakai " + n + " soal." : ".");
+        availEl.classList.toggle("warn", short || !settings.cats.length);
+        const lab = document.querySelector("#cnt .dd-lab"); if (lab) { lab.innerHTML = ""; lab.append(cntLabel(settings.count)); } };
+      const cntLabel = (v) => { const n = available(); return h("span", null, v + " soal", v > n ? h("small", { class: "dd-note" }, " · hanya " + n + " tersedia") : null); };
+      const catBoxes = CATS.map((c) => h("label", { class: "row", style: { gap: "8px" } }, h("input", { type: "checkbox", id: "cat-" + c.id, checked: settings.cats.includes(c.id), onchange: (e) => { settings.cats = settings.cats.filter((x) => x !== c.id); if (e.target.checked) settings.cats.push(c.id); store.set("live-settings", settings); updAvail(); } }), h("span", { class: "ar", style: { fontSize: "20px" } }, c.ar), h("span", { class: "sub" }, c.id_)));
       const sel = (id, label, vals, key, fmt, after) => h("label", { class: "row" }, h("span", { style: { minWidth: "120px" } }, label), (() => { const dd = C.dropdown(vals.map((v) => ({ value: v, label: fmt(v) })), settings[key], (v) => { settings[key] = v; store.set("live-settings", settings); after && after(v); }, label); dd.id = id; return dd; })());
       const teamBox = h("div", { style: { display: "flex", flexDirection: "column", gap: "10px" } });
       const drawTeamBox = () => {
@@ -86,16 +95,17 @@
       };
       wrap.append(h("div", { class: "lobby" },
         h("div", { class: "panel", style: { display: "flex", flexDirection: "column", gap: "12px" } }, h("b", null, "Pengaturan"),
-          C.scopePicker(), C.levelPicker(),
+          C.scopePicker(() => updAvail()), C.levelPicker(() => updAvail()),
           sel("tm", "Mode main", [0, 2, 3, 4, 5, 6], "teams", (v) => (v ? v + " kelompok" : "Individu"), () => drawTeamBox()), teamBox,
-          sel("cnt", "Jumlah soal", [10, 15, 20, 25, 50, 75], "count", (v) => v + " soal"), sel("lim", "Waktu per soal", [15, 20, 30, 45, 60], "limit", (v) => (v === 60 ? "1 menit" : v + " detik")),
+          sel("cnt", "Jumlah soal", COUNTS, "count", (v) => () => cntLabel(v), () => updAvail()), availEl, sel("lim", "Waktu per soal", [15, 20, 30, 45, 60], "limit", (v) => (v === 60 ? "1 menit" : v + " detik")),
           h("button", { class: "btn primary", type: "button", disabled: !cfgOK, onclick: () => start("firebase") }, "Buat ruang kuis"),
           saved && Date.now() - saved.at < 4 * 3600e3 ? h("button", { class: "btn", type: "button", onclick: () => resume() }, "Lanjutkan ruang " + saved.code) : null),
         h("div", { class: "panel", style: { display: "flex", flexDirection: "column", gap: "10px" } }, h("b", null, "Jenis soal yang diikutkan"), ...catBoxes,
           h("p", { class: "sub" }, "Soal diambil acak dan merata dari jenis yang dipilih. Skor: jawaban benar 500–1000 poin, makin cepat makin tinggi."))));
-      drawTeamBox();
+      drawTeamBox(); updAvail();
     }
 
+    const available = () => { const sc = C.getScope(), lv = C.getLevel(); return settings.cats.reduce((a, c) => a + C.bankOf(c).filter(C.inScope(sc)).filter(C.inLevel(lv)).length, 0); };
     function buildQuestions() {
       const cats = shuffle(settings.cats.length ? settings.cats : ["makna", "fahm"]);
       const sc = C.getScope(), lv = C.getLevel();
@@ -172,7 +182,7 @@
         h("div", { class: "panel", style: { display: "flex", flexDirection: "column", gap: "14px" } },
           h("div", { class: "row" }, count, h("span", { class: "sub grow" }, "mahasiswa sudah masuk"), h("span", { class: "pill" }, C.scopeName(C.getScope()) + " · " + C.levelName(C.getLevel()) + " · " + QS.length + " soal · " + settings.limit + " dtk")),
           list,
-          h("div", { class: "row" }, navBtn("Mulai kuis →", () => ask(0), { class: "btn primary nav-go" }), h("span", { class: "sub" }, TM ? "Klik nama untuk memindah ke kelompok lain. Yang datang terlambat tetap bisa masuk." : "Mahasiswa yang datang terlambat tetap bisa masuk di tengah kuis.")))));
+          h("div", { class: "row" }, navBtn("Mulai kuis →", () => ask(0), { class: "btn primary nav-go" }), stopBtn(), h("span", { class: "sub" }, TM ? "Klik nama untuk memindah ke kelompok lain. Yang datang terlambat tetap bisa masuk." : "Mahasiswa yang datang terlambat tetap bisa masuk di tengah kuis.")))));
       if (window.QRCode) { try { new window.QRCode(qr, { text: url, width: 560, height: 560, colorDark: (getComputedStyle(document.documentElement).getPropertyValue("--ink").trim() || "#0A1B44"), colorLight: "#ffffff", correctLevel: window.QRCode.CorrectLevel.M }); } catch (e) { /* */ } }
       else qr.append(h("p", { class: "sub" }, "(QR tidak tersedia, gunakan kode)"));
       let seen = -1;
@@ -190,6 +200,46 @@
       });
     }
 
+    // ---------- HENTIKAN KUIS (v1.18.0): akhiri dengan skor, atau batalkan ruang ----------
+    let curTimer = null;
+    const doneCount = () => ST.filter(Boolean).length; // soal yang sudah ditutup jawabannya (skornya sudah dihitung)
+    const stopBtn = () => h("button", { class: "btn small ghost stop-btn", type: "button", onclick: () => stopDialog() }, "Hentikan");
+    function stopDialog() {
+      if (document.querySelector(".stop-stage")) return;
+      const n = doneCount();
+      const onKey = (e) => { if (e.key === "Escape") close(); };
+      const close = () => { stage.remove(); document.removeEventListener("keydown", onKey); };
+      const act = (fn) => async (e) => {
+        const b = e.currentTarget; stage.querySelectorAll("button").forEach((x) => { x.disabled = true; }); b.textContent = "Memuat…";
+        try { close(); await fn(); } catch (err) { toast("Koneksi lambat, coba lagi"); }
+      };
+      const card = h("div", { class: "pin-card stop-card" },
+        h("h2", null, "Hentikan kuis?"),
+        h("p", { class: "sub" }, n ? "Sudah " + n + " dari " + QS.length + " soal selesai." : "Belum ada soal yang selesai, jadi belum ada skor."),
+        n ? h("div", { class: "stop-opt" }, h("button", { class: "btn primary", type: "button", id: "stop-end", onclick: act(endNow) }, "Akhiri & tampilkan skor"),
+          h("p", { class: "sub" }, "Papan skor akhir dihitung dari " + n + " soal itu. Hasil tetap bisa diunduh.")) : null,
+        h("div", { class: "stop-opt" }, h("button", { class: "btn stop-cancel", type: "button", id: "stop-cancel", onclick: act(cancelRoom) }, "Batalkan ruang"),
+          h("p", { class: "sub" }, "Ruang ditutup tanpa skor dan datanya dihapus. HP mahasiswa diberi tahu bahwa kuis ditutup.")),
+        h("button", { class: "btn ghost", type: "button", id: "stop-back", onclick: () => close() }, "Kembali ke kuis"));
+      const stage = h("div", { class: "stage pin-stage stop-stage", role: "dialog", "aria-modal": "true", "aria-label": "Hentikan kuis" }, card);
+      document.addEventListener("keydown", onKey); document.body.append(stage);
+      setTimeout(() => { const f = stage.querySelector("#stop-back"); f && f.focus(); }, 50);
+    }
+    function halt() { gen++; if (curTimer) curTimer.stop(); curTimer = null; offs.forEach((f) => f()); offs.length = 0; }
+    async function endNow() {
+      const n = doneCount(); if (!n) return cancelRoom();
+      halt();
+      // soal yang sedang berjalan (belum ditutup) tidak dihitung; kuis dianggap terdiri dari n soal
+      QS = QS.slice(0, n); ST = ST.slice(0, n); i = n - 1;
+      await net.update(R("state"), { total: n });
+      await showBoard();
+    }
+    async function cancelRoom() {
+      halt();
+      await net.remove(R()); store.set("live-session", null);
+      toast("Ruang " + code + " dibatalkan"); setup();
+    }
+
     let gen = 0, curAns = {}, prevBoard = {}, prevTeam = {};
     async function ask(idx, resumeSt) {
       const g = ++gen; let revealed = false;
@@ -201,13 +251,13 @@
       const st = resumeSt || (await net.get(R("state"))); const startedAt = st.startedAt;
       if (g !== gen) return;
       wrap.innerHTML = "";
-      const timer = timerEl(limit, () => reveal(), { sound: true }); C.SFX.start();
+      const timer = timerEl(limit, () => reveal(), { sound: true }); curTimer = timer; C.SFX.start();
       const cnt = h("span", { class: "pill" }, "0 menjawab");
       const opts = C.optButtons(q, null); opts.querySelectorAll(".opt").forEach((b) => (b.style.cursor = "default"));
       const extra = h("div", { style: { display: "flex", flexDirection: "column", gap: "14px" } });
       wrap.append(h("div", { class: "stage-inner", style: { margin: "0 auto" } },
         h("div", { class: "qhead" }, h("span", { class: "pill gold" }, "Soal " + (i + 1) + " / " + QS.length), h("span", { class: "pill ar", style: { fontSize: "18px" } }, C.catOf(q.cat).ar), q.d ? C.levelTag(q) : null, h("span", { class: "grow" }), cnt, timer.el,
-          h("button", { class: "btn small", type: "button", id: "skip", onclick: () => reveal() }, "Tutup jawaban")),
+          h("button", { class: "btn small", type: "button", id: "skip", onclick: () => reveal() }, "Tutup jawaban"), stopBtn()),
         ...C.renderQ({ ...q }), opts, extra));
       let rem = (startedAt + limit * 1000 - net.now()) / 1000;
       // Soal baru: bila jam laptop meleset jauh dari server, pakai waktu penuh (skor tetap dihitung dengan jam server).
@@ -257,7 +307,7 @@
       wrap.innerHTML = ""; if (!last) C.SFX.whoosh();
       if (last) return finish(ranked);
       wrap.append(h("div", { class: "stage-inner", style: { margin: "0 auto" } },
-        h("div", { class: "qhead" }, h("span", { class: "pill gold" }, "Setelah soal " + (i + 1) + " / " + QS.length), h("span", { class: "grow" })),
+        h("div", { class: "qhead" }, h("span", { class: "pill gold" }, "Setelah soal " + (i + 1) + " / " + QS.length), h("span", { class: "grow" }), stopBtn()),
         h("h2", { class: "h-ar", style: { textAlign: "center" } }, "لَوْحَةُ الصَّدَارَةِ"),
         TM ? (() => { const ts = teamStats(scores); const lb = h("div", { class: "lb anim" }, teamRows(ts, ts.length ? ts[0].avg : 0, prevTeam)); prevTeam = Object.fromEntries(ts.map((t) => [t.k, t])); return lb; })() : null,
         TM ? h("p", { class: "sub", style: { textAlign: "center" } }, "Skor kelompok = rata-rata anggota · 5 besar perorangan:") : null,
@@ -414,6 +464,7 @@
       say(f); (code ? ni : ci).focus();
     }
 
+    let closed = false; // v1.18.0: ruang dibatalkan/dihapus dosen
     let state = null, me = null, myScore = null, answeredKey = null, tmr = null, TMp = null, tScores = null;
     const myTeam = () => (TMp && me && me.team != null && TMp.list[me.team] ? TMp.list[me.team] : null);
     function pickTeam() {
@@ -425,14 +476,14 @@
       const R = (p) => "rooms/" + code + "/" + p;
       net.on(R("teams"), (v) => { TMp = v; lastRender = ""; render(); });
       net.on(R("teamScores"), (v) => { tScores = v; lastRender = ""; render(); });
-      net.on(R("players/" + net.uid), (v) => { me = v; if (!v) joinForm("Silakan masuk lagi."); else render(); });
+      net.on(R("players/" + net.uid), (v) => { if (closed) return; me = v; if (!v) joinForm("Silakan masuk lagi."); else render(); });
       net.on(R("scores/" + net.uid), (v) => { myScore = v; render(); });
       net.on(R("state"), (v) => { state = v; if (v && v.phase === "question" && v.key && !gotAt[v.key]) gotAt[v.key] = Date.now(); render(); });
-      net.on("rooms/" + code + "/host", (v) => { if (!v) say(h("div", { class: "card-p" }, h("b", null, "Kuis sudah ditutup oleh dosen."), h("p", { class: "sub" }, "Terima kasih sudah ikut!"))); });
+      net.on("rooms/" + code + "/host", (v) => { if (!v) { closed = true; if (tmr) { tmr.stop(); tmr = null; } } if (!v) say(h("div", { class: "card-p" }, h("b", null, "Kuis sudah ditutup oleh dosen."), h("p", { class: "sub" }, "Terima kasih sudah ikut!"))); });
     }
     let lastRender = "", tok = 0, vibKey = null, shownScore = null, gotAt = {}, sending = null;
     async function render() {
-      if (!state || !me) return; const my = ++tok;
+      if (closed || !state || !me) return; const my = ++tok;
       const tm = myTeam(); const tr = tm && tScores && tScores[me.team] ? tScores[me.team] : null;
       // Saat soal berjalan, tampilan soal tidak dibangun ulang hanya karena skor/kelompok berubah (agar ketukan tidak hilang)
       const sig = state.phase === "question" ? ["question", state.i, state.key, answeredKey, sending, me.team, !!TMp].join("|") : [state.phase, state.i, answeredKey, myScore && myScore.score, myScore && myScore.rank, me.team, tr && tr.rank, tr && tr.avg, !!TMp].join("|");

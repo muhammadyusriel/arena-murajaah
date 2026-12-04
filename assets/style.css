@@ -901,3 +901,15 @@ a.brand.link:hover .seal { transform: rotate(45deg) scale(1.05); }
 .player.latihan.embed { min-height: 0; padding-top: 8px; }
 /* 1.14.1: teks bergradien (background-clip:text) hanya terlukis di dalam kotak elemen; harakat Amiri yang tinggi (dhammah, tanwin) dan kasrah di bawah ikut terpotong. Kotak diperlebar ke atas-bawah tanpa menggeser tata letak. */
 .win-title { line-height: 1.5; padding: .45em .3em .4em; margin: -.45em auto -.4em; }
+/* 1.18.0: jumlah soal tersedia + tombol Hentikan kuis langsung */
+.avail { margin: -4px 0 0; line-height: 1.5; }
+.avail.warn { color: #FFB38F; }
+.dd-note { color: #FFB38F; font-weight: 600; }
+.stop-btn { border-color: rgba(255,156,122,.55); color: #FFC4AE; }
+.stop-btn:hover { border-color: #FF9C7A; color: #fff; }
+.stop-card { width: min(92vw, 440px); gap: 14px; }
+.stop-opt { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.stop-opt .btn { width: 100%; }
+.stop-opt .sub { font-size: 14px; line-height: 1.5; }
+.btn.stop-cancel { background: linear-gradient(180deg, #E86A4A, #C9502F); color: #fff; border-color: transparent; }
+.dd-item.on .dd-note { color: #9A3B17; }
